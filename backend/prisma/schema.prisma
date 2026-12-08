@@ -1,0 +1,304 @@
+// ============================================================
+// CarePoint Hospital - Database Schema (Prisma)
+// ------------------------------------------------------------
+// This file describes every table (model) in the database.
+// Right now we use SQLite (a simple file database) so the demo
+// runs anywhere without installing a database server.
+//
+// TO SWITCH TO POSTGRESQL LATER:
+//   1. Change provider below from "sqlite" to "postgresql"
+//   2. Set DATABASE_URL in .env to your PostgreSQL URL
+//   3. Run: npx prisma db push
+// Note: SQLite does not support Prisma "enum" types, so fields
+// like role/status/type are String here. With PostgreSQL you
+// can convert them to real enums if you want.
+// ============================================================
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ------------------------------------------------------------
+// User: every person who can log in (owner, admin, doctor, patient)
+// role values: OWNER | ADMIN | DOCTOR | PATIENT
+// ------------------------------------------------------------
+model User {
+  id           Int      @id @default(autoincrement())
+  name         String
+  email        String   @unique
+  passwordHash String
+  role         String   @default("PATIENT")
+  createdAt    DateTime @default(now())
+
+  doctor  Doctor?
+  patient Patient?
+}
+
+// ------------------------------------------------------------
+// Doctor: extra professional info for users with role DOCTOR
+// ------------------------------------------------------------
+model Doctor {
+  id              Int     @id @default(autoincrement())
+  userId          Int     @unique
+  department      String // e.g. Cardiology, Medicine, Surgery
+  specialization  String // e.g. Heart Specialist
+  qualification   String // e.g. MBBS, FCPS (Cardiology)
+  consultationFee Int     @default(800) // in Taka
+  phone           String?
+  isActive        Boolean @default(true)
+
+  user          User           @relation(fields: [userId], references: [id])
+  patients      Patient[]
+  appointments  Appointment[]
+  prescriptions Prescription[]
+  labOrders     LabOrder[]
+}
+
+// ------------------------------------------------------------
+// Patient: a person receiving treatment. A patient may or may
+// not have a login account (userId is optional) because admin
+// can admit walk-in patients who never registered online.
+// status values: ADMITTED | DISCHARGED | OUTPATIENT
+// ------------------------------------------------------------
+model Patient {
+  id           Int       @id @default(autoincrement())
+  userId       Int?      @unique
+  name         String
+  age          Int
+  gender       String // Male | Female | Other
+  phone        String?
+  bloodGroup   String?
+  address      String?
+  disease      String? // main diagnosis / problem
+  department   String? // department treating the patient
+  status       String    @default("OUTPATIENT")
+  doctorId     Int? // assigned doctor (for admitted patients)
+  bedId        Int?      @unique // current bed (for admitted patients)
+  admittedAt   DateTime?
+  dischargedAt DateTime?
+  createdAt    DateTime  @default(now())
+
+  user          User?          @relation(fields: [userId], references: [id])
+  doctor        Doctor?        @relation(fields: [doctorId], references: [id])
+  bed           Bed?           @relation(fields: [bedId], references: [id])
+  appointments  Appointment[]
+  prescriptions Prescription[]
+  bills         Bill[]
+  pharmacyOrders PharmacyOrder[]
+  labOrders      LabOrder[]
+  vitals         Vital[]
+}
+
+// ------------------------------------------------------------
+// Bed: physical beds in the hospital.
+// type values: GENERAL | ICU | EMERGENCY | CABIN | OT
+// (OT = Operation Theatre bed/table)
+// ------------------------------------------------------------
+model Bed {
+  id          Int     @id @default(autoincrement())
+  label       String // e.g. ICU-01, G-12, Cabin-03
+  type        String
+  ward        String // e.g. ICU Ward, General Ward A
+  isOccupied  Boolean @default(false)
+  status      String  @default("FREE") // FREE | OCCUPIED | CLEANING
+  dailyCharge Int     @default(0)
+
+  patient Patient?
+}
+
+// ------------------------------------------------------------
+// Appointment: a patient booking a serial with a doctor.
+// status values: PENDING | CONFIRMED | COMPLETED | CANCELLED
+// ------------------------------------------------------------
+model Appointment {
+  id        Int      @id @default(autoincrement())
+  patientId Int
+  doctorId  Int
+  date      String // YYYY-MM-DD (kept simple for the demo)
+  timeSlot  String // e.g. 10:00 AM
+  serialNo  Int      @default(1)
+  reason    String?
+  status    String   @default("PENDING")
+  createdAt DateTime @default(now())
+
+  patient Patient @relation(fields: [patientId], references: [id])
+  doctor  Doctor  @relation(fields: [doctorId], references: [id])
+}
+
+// ------------------------------------------------------------
+// Prescription: written by a doctor for a patient.
+// medicines is a simple text list (one medicine per line) for
+// Phase 1; later it can become a separate table.
+// ------------------------------------------------------------
+model Prescription {
+  id        Int      @id @default(autoincrement())
+  doctorId  Int
+  patientId Int
+  diagnosis String
+  medicines String // e.g. "Napa 500mg - 1+1+1 (5 days)\n..."
+  advice    String?
+  createdAt DateTime @default(now())
+
+  doctor  Doctor  @relation(fields: [doctorId], references: [id])
+  patient Patient @relation(fields: [patientId], references: [id])
+}
+
+// ------------------------------------------------------------
+// Medicine: pharmacy stock (used in Owner dashboard summary)
+// ------------------------------------------------------------
+model Medicine {
+  id           Int       @id @default(autoincrement())
+  name         String
+  category     String // e.g. Tablet, Syrup, Injection
+  stockQty     Int       @default(0)
+  unit         String    @default("pcs")
+  price        Float     @default(0)
+  expiryDate   DateTime?
+  reorderLevel Int       @default(50)
+}
+
+// ------------------------------------------------------------
+// OxygenStock: oxygen cylinders available in the hospital
+// ------------------------------------------------------------
+model OxygenStock {
+  id           Int      @id @default(autoincrement())
+  cylinderType String // e.g. Large Cylinder, Medium Cylinder
+  quantity     Int      @default(0)
+  inUse        Int      @default(0)
+  updatedAt    DateTime @updatedAt
+}
+
+// ------------------------------------------------------------
+// Bill: patient bills (sales summary for Owner dashboard)
+// status values: PAID | UNPAID
+// ------------------------------------------------------------
+model Bill {
+  id          Int      @id @default(autoincrement())
+  patientId   Int
+  description String // e.g. Cabin charge (3 days), Lab tests
+  amount      Float
+  paidAmount  Float    @default(0)
+  items       String? // JSON string with line items
+  status      String   @default("UNPAID") // PAID | PARTIAL | UNPAID
+  createdAt   DateTime @default(now())
+
+  patient Patient @relation(fields: [patientId], references: [id])
+}
+
+// ------------------------------------------------------------
+// Service: hospital services shown on the public website
+// ------------------------------------------------------------
+model Service {
+  id          Int    @id @default(autoincrement())
+  name        String
+  description String
+  price       Float  @default(0)
+}
+
+// ------------------------------------------------------------
+// LabTest: diagnostic tests shown on the public website
+// ------------------------------------------------------------
+model LabTest {
+  id          Int        @id @default(autoincrement())
+  name        String
+  description String
+  sampleType  String // e.g. Blood, Urine
+  price       Float      @default(0)
+  labOrders   LabOrder[]
+}
+
+// ------------------------------------------------------------
+// Phase 2 models: pharmacy orders, lab orders, notifications,
+// audit logs, ambulance bookings, blood stock, vitals.
+// ------------------------------------------------------------
+model PharmacyOrder {
+  id          Int      @id @default(autoincrement())
+  patientId   Int
+  items       String // JSON string [{medicineId,name,price,qty}]
+  totalAmount Float
+  status      String   @default("PENDING") // PENDING | CONFIRMED | DELIVERED | CANCELLED
+  note        String?
+  billed      Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  patient Patient @relation(fields: [patientId], references: [id])
+}
+
+model LabOrder {
+  id          Int       @id @default(autoincrement())
+  patientId   Int
+  testId      Int
+  doctorId    Int?
+  status      String    @default("ORDERED") // ORDERED | SAMPLE_COLLECTED | COMPLETED | CANCELLED
+  result      String?
+  resultNote  String?
+  billed      Boolean   @default(false)
+  createdAt   DateTime  @default(now())
+  completedAt DateTime?
+
+  patient Patient @relation(fields: [patientId], references: [id])
+  test    LabTest @relation(fields: [testId], references: [id])
+  doctor  Doctor? @relation(fields: [doctorId], references: [id])
+}
+
+model Notification {
+  id        Int      @id @default(autoincrement())
+  userId    Int
+  title     String
+  message   String
+  type      String   @default("INFO")
+  isRead    Boolean  @default(false)
+  link      String?
+  createdAt DateTime @default(now())
+}
+
+model AuditLog {
+  id        Int      @id @default(autoincrement())
+  userId    Int?
+  userName  String
+  role      String
+  action    String
+  entity    String
+  entityId  Int?
+  details   String?
+  createdAt DateTime @default(now())
+}
+
+model AmbulanceBooking {
+  id            Int      @id @default(autoincrement())
+  patientName   String
+  phone         String
+  pickupAddress String
+  destination   String   @default("Aru Care Hospital")
+  date          String
+  time          String
+  status        String   @default("PENDING") // PENDING | CONFIRMED | COMPLETED | CANCELLED
+  note          String?
+  createdAt     DateTime @default(now())
+}
+
+model BloodStock {
+  id         Int      @id @default(autoincrement())
+  bloodGroup String   @unique
+  units      Int      @default(0)
+  updatedAt  DateTime @updatedAt
+}
+
+model Vital {
+  id            Int      @id @default(autoincrement())
+  patientId     Int
+  heartRate     Int
+  spo2          Int
+  temperature   Float
+  bloodPressure String
+  recordedBy    String
+  createdAt     DateTime @default(now())
+
+  patient Patient @relation(fields: [patientId], references: [id])
+}

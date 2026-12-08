@@ -1,0 +1,21 @@
+# Render Blueprint - Hospital Management System backend (free demo)
+# Deploy: Render Dashboard -> New -> Blueprint -> select this repo.
+# The frontend is deployed separately on Vercel (root directory: frontend,
+# env VITE_API_URL = the Render service URL, no trailing slash).
+services:
+  - type: web
+    name: hospital-management-system-api
+    runtime: docker
+    plan: free
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /public/doctors
+    envVars:
+      # Ephemeral SQLite demo database: resets and re-seeds on restart.
+      - key: DATABASE_URL
+        value: file:/tmp/hospital-demo.db
+      # Render generates a random JWT secret; never commit a real one.
+      - key: JWT_SECRET
+        generateValue: true
+      - key: NODE_ENV
+        value: production
