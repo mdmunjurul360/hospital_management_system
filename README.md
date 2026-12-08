@@ -7,6 +7,8 @@ prescriptions, bed / ICU / OT status, pharmacy stock and orders, billing,
 lab reports, ambulance booking, blood bank, notifications, and reports —
 seeded with realistic demo data so every screen works out of the box.
 
+**Live demo:** https://hospital-management-system-iota-sand.vercel.app
+
 ![Public home page](screenshots/01-public-home.png)
 
 ## Features
