@@ -37,6 +37,22 @@ model User {
 
   doctor  Doctor?
   patient Patient?
+  loginCodes LoginCode[]
+}
+
+// LoginCode: 6-digit email verification code for login.
+// Only the bcrypt hash is stored; expires in 10 minutes,
+// max 5 wrong attempts, single use.
+model LoginCode {
+  id        Int       @id @default(autoincrement())
+  userId    Int
+  codeHash  String
+  expiresAt DateTime
+  attempts  Int       @default(0)
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id])
 }
 
 // ------------------------------------------------------------

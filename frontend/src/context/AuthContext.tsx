@@ -14,9 +14,14 @@ import {
 import api from '../api/client';
 import type { AuthUser } from '../types';
 
+export type LoginResult =
+  | { otpRequired: true; email: string }
+  | { otpRequired: false; user: AuthUser };
+
 interface AuthContextValue {
   user: AuthUser | null;
-  login: (email: string, password: string) => Promise<AuthUser>;
+  login: (email: string, password: string) => Promise<LoginResult>;
+  verifyCode: (email: string, code: string) => Promise<AuthUser>;
   register: (data: Record<string, unknown>) => Promise<AuthUser>;
   logout: () => void;
 }
@@ -36,8 +41,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return loggedInUser;
   };
 
-  const login = async (email: string, password: string) => {
+  const login = async (email: string, password: string): Promise<LoginResult> => {
     const res = await api.post('/auth/login', { email, password });
+    if (res.data.otpRequired) {
+      return { otpRequired: true, email: res.data.email ?? email };
+    }
+    return { otpRequired: false, user: saveSession(res.data.accessToken, res.data.user) };
+  };
+
+  const verifyCode = async (email: string, code: string) => {
+    const res = await api.post('/auth/verify-code', { email, code });
     return saveSession(res.data.accessToken, res.data.user);
   };
 
@@ -53,7 +66,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, login, register, logout }}>
+    <AuthContext.Provider value={{ user, login, verifyCode, register, logout }}>
       {children}
     </AuthContext.Provider>
   );

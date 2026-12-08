@@ -33,8 +33,11 @@ seeded with realistic demo data so every screen works out of the box.
   patient monitoring with vitals, and lab reports.
 - **Patient dashboard** — book appointments, view serials, prescriptions,
   lab reports, pharmacy orders, and bills with amount due.
-- **Auth & security** — JWT login with bcrypt-hashed passwords and
-  role-based route guards on the API.
+- **Auth & security** — JWT login with bcrypt-hashed passwords,
+  role-based route guards, and an emailed 6-digit verification code
+  (OTP, 10-minute expiry, 5 attempts) for real accounts. Demo
+  accounts skip the code step. Real email needs SMTP env vars
+  (`SMTP_HOST/PORT/USER/PASS/FROM`) on the backend host.
 - **Extras** — in-app notifications, ambulance booking, blood bank stock,
   and an audit log of admin actions.
 
